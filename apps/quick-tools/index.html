@@ -1,0 +1,257 @@
+<!doctype html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>Фокус и JSON</title>
+  <style>
+    :root {
+      --bg: #0e1116;
+      --surface: #161b22;
+      --border: rgba(240, 243, 248, 0.12);
+      --text: #f0f3f8;
+      --muted: #8b949e;
+      --accent: #2f81f7;
+      --ok: #2ea043;
+      --danger: #f85149;
+      --font: -apple-system, BlinkMacSystemFont, "Segoe UI", Inter, sans-serif;
+      --mono: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      padding: 16px;
+      background: var(--bg);
+      color: var(--text);
+      font-family: var(--font);
+      max-width: 640px;
+      margin-inline: auto;
+    }
+    .tabs {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 6px;
+      background: var(--surface);
+      border: 1px solid var(--border);
+      padding: 4px;
+      border-radius: 12px;
+      margin-bottom: 14px;
+    }
+    .tabs button {
+      min-height: 38px;
+      border: 0;
+      border-radius: 8px;
+      background: transparent;
+      color: var(--muted);
+      font: 600 13px var(--font);
+      cursor: pointer;
+    }
+    .tabs button.active {
+      background: var(--accent);
+      color: #fff;
+    }
+    .card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 14px;
+      padding: 18px;
+    }
+    [hidden] { display: none; }
+    .clock {
+      text-align: center;
+      font-size: 56px;
+      font-weight: 700;
+      letter-spacing: 0.02em;
+      font-variant-numeric: tabular-nums;
+      margin: 8px 0 14px;
+    }
+    .row {
+      display: flex;
+      gap: 8px;
+      flex-wrap: wrap;
+    }
+    .btn {
+      flex: 1;
+      min-height: 44px;
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      background: var(--bg);
+      color: var(--text);
+      font: 600 14px var(--font);
+      cursor: pointer;
+      padding: 0 12px;
+    }
+    .btn.primary {
+      background: var(--accent);
+      border-color: var(--accent);
+      color: #fff;
+    }
+    .presets { margin-bottom: 10px; }
+    textarea {
+      width: 100%;
+      min-height: 200px;
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      background: var(--bg);
+      color: var(--text);
+      padding: 12px;
+      font: 13px/1.45 var(--mono);
+      resize: vertical;
+      outline: 0;
+      margin-bottom: 10px;
+    }
+    textarea:focus { border-color: var(--accent); }
+    .msg {
+      margin-top: 8px;
+      font-size: 13px;
+      color: var(--muted);
+    }
+    .msg.ok { color: var(--ok); }
+    .msg.err { color: var(--danger); }
+  </style>
+</head>
+<body>
+  <div class="tabs" role="tablist">
+    <button class="active" data-view="timer" type="button">Таймер</button>
+    <button data-view="json" type="button">JSON</button>
+    <button data-view="notes" type="button">Заметки</button>
+  </div>
+
+  <section class="card" id="view-timer">
+    <div class="row presets">
+      <button class="btn" data-min="15" type="button">15 мин</button>
+      <button class="btn" data-min="25" type="button">25 мин</button>
+      <button class="btn" data-min="45" type="button">45 мин</button>
+    </div>
+    <div class="clock" id="clock">25:00</div>
+    <div class="row">
+      <button class="btn primary" id="toggle-timer" type="button">Старт</button>
+      <button class="btn" id="reset-timer" type="button">Сброс</button>
+    </div>
+    <div class="msg" id="timer-msg">Готов к сессии</div>
+  </section>
+
+  <section class="card" id="view-json" hidden>
+    <textarea id="json-input" placeholder='{"hello":"world"}'></textarea>
+    <div class="row">
+      <button class="btn primary" id="fmt-json" type="button">Форматировать</button>
+      <button class="btn" id="min-json" type="button">Сжать</button>
+    </div>
+    <div class="msg" id="json-msg">Вставь JSON для проверки</div>
+  </section>
+
+  <section class="card" id="view-notes" hidden>
+    <textarea id="notes-input" placeholder="Быстрые заметки сохраняются прямо в телефоне..."></textarea>
+    <div class="msg" id="notes-msg">Автосохранение включено</div>
+  </section>
+
+  <script>
+    (() => {
+      const views = ['timer', 'json', 'notes'];
+      document.querySelectorAll('.tabs button').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          document.querySelectorAll('.tabs button').forEach((b) => b.classList.toggle('active', b === btn));
+          views.forEach((v) => {
+            document.getElementById(`view-${v}`).hidden = v !== btn.dataset.view;
+          });
+        });
+      });
+
+      // Timer
+      let baseSec = 25 * 60;
+      let leftSec = baseSec;
+      let timerId = null;
+      const clockEl = document.getElementById('clock');
+      const toggleBtn = document.getElementById('toggle-timer');
+      const timerMsg = document.getElementById('timer-msg');
+
+      function drawClock() {
+        const m = String(Math.floor(leftSec / 60)).padStart(2, '0');
+        const s = String(leftSec % 60).padStart(2, '0');
+        clockEl.textContent = `${m}:${s}`;
+      }
+
+      function stopTimer() {
+        clearInterval(timerId);
+        timerId = null;
+        toggleBtn.textContent = 'Старт';
+      }
+
+      document.querySelectorAll('[data-min]').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          stopTimer();
+          baseSec = Number(btn.dataset.min) * 60;
+          leftSec = baseSec;
+          timerMsg.textContent = `Установлено ${btn.dataset.min} мин`;
+          timerMsg.className = 'msg';
+          drawClock();
+        });
+      });
+
+      toggleBtn.addEventListener('click', () => {
+        if (timerId) {
+          stopTimer();
+          timerMsg.textContent = 'Пауза';
+          return;
+        }
+        if (leftSec <= 0) leftSec = baseSec;
+        toggleBtn.textContent = 'Пауза';
+        timerMsg.textContent = 'Идёт фокус-сессия';
+        timerMsg.className = 'msg';
+        timerId = setInterval(() => {
+          leftSec -= 1;
+          drawClock();
+          if (leftSec <= 0) {
+            stopTimer();
+            timerMsg.textContent = 'Сессия завершена';
+            timerMsg.className = 'msg ok';
+          }
+        }, 1000);
+      });
+
+      document.getElementById('reset-timer').addEventListener('click', () => {
+        stopTimer();
+        leftSec = baseSec;
+        timerMsg.textContent = 'Сброшено';
+        timerMsg.className = 'msg';
+        drawClock();
+      });
+
+      // JSON
+      const jsonInput = document.getElementById('json-input');
+      const jsonMsg = document.getElementById('json-msg');
+      function handleJson(space) {
+        try {
+          const parsed = JSON.parse(jsonInput.value);
+          jsonInput.value = JSON.stringify(parsed, null, space);
+          jsonMsg.textContent = 'JSON валиден';
+          jsonMsg.className = 'msg ok';
+        } catch (err) {
+          jsonMsg.textContent = `Ошибка: ${err.message}`;
+          jsonMsg.className = 'msg err';
+        }
+      }
+      document.getElementById('fmt-json').addEventListener('click', () => handleJson(2));
+      document.getElementById('min-json').addEventListener('click', () => handleJson(0));
+
+      // Notes
+      const notesInput = document.getElementById('notes-input');
+      const notesMsg = document.getElementById('notes-msg');
+      const NOTES_KEY = 'agy_hub_quick_notes_v1';
+      try {
+        notesInput.value = localStorage.getItem(NOTES_KEY) || '';
+      } catch {}
+      notesInput.addEventListener('input', () => {
+        try {
+          localStorage.setItem(NOTES_KEY, notesInput.value);
+          notesMsg.textContent = `Сохранено (${notesInput.value.length} симв.)`;
+          notesMsg.className = 'msg ok';
+        } catch {
+          notesMsg.textContent = 'Не удалось сохранить в localStorage';
+          notesMsg.className = 'msg err';
+        }
+      });
+    })();
+  </script>
+</body>
+</html>

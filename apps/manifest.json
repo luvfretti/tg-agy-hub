@@ -1,0 +1,13 @@
+{
+  "updatedAt": "2026-12-31T20:48:00.000Z",
+  "apps": [
+    {
+      "slug": "quick-tools",
+      "title": "Фокус и JSON",
+      "description": "Таймер фокус-сессий, форматтер JSON и заметки (сохраняются локально).",
+      "tag": "Инструменты",
+      "entry": "apps/quick-tools/index.html",
+      "updatedAt": "2026-12-31T20:48:00.000Z"
+    }
+  ]
+}
